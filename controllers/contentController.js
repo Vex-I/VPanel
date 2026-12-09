@@ -1,177 +1,114 @@
 import Content from "../models/content.js";
 import { renderMarkdown, wikilinkRender } from '../services/renderMarkdown.js';
 
-export const getContent = async (req, res) => {
-    try {
-        const {tags, slug, type } = req.query;
+//TODO: Implement Pagination.
 
-        if(slug) {
-            const content = await Content.find({slug: slug, published: true});
-            res.status(200).json(content);
+// Fields managed by the server or used as the lookup key; never taken from the request body.
+const PROTECTED_FIELDS = new Set(["_id", "__v", "createdAt", "updatedAt", "slug"]);
+const EDITABLE_FIELDS = Object.keys(Content.schema.paths).filter((f) => !PROTECTED_FIELDS.has(f));
 
-        } else {
-            const filter = {published: true}
-
-            if(tags) {
-                const tagArray = Array.isArray(tags) ? tags : [tags];
-                filter['tags.name' ] = { $in: tagArray };
-            }
-
-            if (type) filter.type = type;
-
-            const content = await Content.find(filter);
-            if (content.length == 0) {
-                return res.status(404).json({message:"No content found."})
-            } else {
-                return res.status(200).json(content);
-            }
-        }
-
-    } catch (error) {
-        res.status(500).json({ message: "Error fetching content", error });
+const pickEditable = (body) => {
+    const picked = {};
+    for (const field of EDITABLE_FIELDS) {
+        if (body[field] !== undefined && body[field] !== null) picked[field] = body[field];
     }
-}
+    return picked;
+};
 
-export const getAllContent = async (req, res) => {
-    try {
-        const {tags, slug, type } = req.query;
+const render = (markdown, method) => (
+    method === "obsidian" ? wikilinkRender(markdown) : renderMarkdown(markdown)
+);
 
-        if(slug) {
-            const content = await Content.find({slug: slug});
-            res.status(200).json(content);
+const findContent = (baseFilter) => async (req, res) => {
+    const { tags, slug, type } = req.query;
 
-        } else {
-            const filter = {}
-
-            if(tags) {
-                const tagArray = Array.isArray(tags) ? tags : [tags];
-                filter['tags.name' ] = { $in: tagArray };
-            }
-
-            if (type) filter.type = type;
-
-            const content = await Content.find(filter);
-            if (content.length == 0) {
-                return res.status(404).json({message:"No content found."})
-            } else {
-                return res.status(200).json(content);
-            }
-        }
-
-    } catch (error) {
-        res.status(500).json({ message: "Error fetching content", error });
+    if (slug) {
+        const content = await Content.find({ ...baseFilter, slug });
+        return res.status(200).json(content);
     }
-}
 
-export const createContent= async (req, res) => {
-    const {title, hasAPage, published, link, type, slug, excerpt, shortExcerpt, image, markdown, html, tags} = req.body;
-    try {
-        const newContent = new Content({ 
-            title,
-            hasAPage,
-            published, 
-            link,
-            type,
-            slug,
-            excerpt,
-            shortExcerpt,
-            image,
-            markdown,
-            html,
-            tags
-        });
-        await newContent.save();
-        res.status(201).json(newContent);
-    } catch (error) {
-        res.status(500).json({ message: "Error creating project",
-            error: {
-                name: error.name,
-                message: error.message,
-                stack: error.stack,
-            },
-            input: req.body,
-         });
+    const filter = { ...baseFilter };
+    if (tags) filter['tags.name'] = { $in: Array.isArray(tags) ? tags : [tags] };
+    if (type) filter.type = type;
+
+    const content = await Content.find(filter);
+    if (content.length === 0) {
+        return res.status(404).json({ message: "No content found." });
     }
-}
+    res.status(200).json(content);
+};
+
+// Public: published content only.
+export const getContent = findContent({ published: true });
+
+// Authenticated: includes unpublished content.
+export const getAllContent = findContent({});
+
+// Accepts either a JSON body { contentList: [...] } or a single item as
+// (multipart) form fields.
+export const createContent = async (req, res) => {
+    const items = Array.isArray(req.body.contentList) ? req.body.contentList : [req.body];
+
+    const docs = items.map((item) => new Content({ ...pickEditable(item), slug: item.slug }));
+    // Validate everything up front so one bad item doesn't leave a partial insert.
+    await Promise.all(docs.map((doc) => doc.validate()));
+
+    const created = await Content.insertMany(docs);
+    res.status(201).json(created);
+};
 
 export const updateContent = async (req, res) => {
-    try {
-        const updates = {};
-        for (const field of Object.keys(Content.schema.paths)) {
-            if (req.body[field] !== null) {
-                updates[field] = req.body[field];
-            }
-        }
+    const { slug } = req.body;
+    if (!slug) return res.status(400).json({ message: "No slug specified" });
 
-        const project = await Content.findOneAndUpdate(
-            {slug: req.body.slug},
-            { $set: updates },
-            { new: true, runValidators: true }
-        );
+    const content = await Content.findOneAndUpdate(
+        { slug },
+        { $set: pickEditable(req.body) },
+        { new: true, runValidators: true }
+    );
 
-        if (!project) {
-            return res.status(404).json({ message: "Project not found" });
-        }
-        res.status(200).json(project);
-    } catch (error) {
-        res.status(500).json({ message: "Error updating project", error });
+    if (!content) {
+        return res.status(404).json({ message: "Content not found" });
     }
-}
+    res.status(200).json(content);
+};
 
 export const incrementRead = async (req, res) => {
-    try {
-        const target = await Content.findOne(req.params.slug);
-        if(!target) {
-            return res.status(404).json({ message: "Project not found" });
-        }
-        target.reader = target.reader + 1;
-        await target.save();
-        res.status(200).json({ message: "Incremented Reader"});
-    } catch {
-        res.status(500).json({ message: "Error updating project", error });
+    const result = await Content.updateOne(
+        { slug: req.params.slug, published: true },
+        { $inc: { reader: 1 } }
+    );
+    if (result.matchedCount === 0) {
+        return res.status(404).json({ message: "Content not found" });
     }
-}
+    res.status(200).json({ message: "Incremented Reader" });
+};
 
-export const deleteContent= async (req, res) => {
-    try {
-        const { slug } = req.query;
-        if(!slug) { return res.status(400).json({message: "No slug specified"})}
-        const project = await Content.findOneAndDelete({ slug });
+export const deleteContent = async (req, res) => {
+    const { slug } = req.query;
+    if (!slug) return res.status(400).json({ message: "No slug specified" });
 
-        if (!project) {
-            return res.status(404).json({ message: "Project not found" });
-        }
+    const content = await Content.findOneAndDelete({ slug });
+    if (!content) {
+        return res.status(404).json({ message: "Content not found" });
+    }
+    res.status(200).json({ message: "Content deleted successfully" });
+};
 
-        res.status(200).json({ message: "Project deleted successfully" });
+// Slug may be given as a path parameter (/content/rerender/:slug) or as ?slug=.
+export const rerenderMarkdown = async (req, res) => {
+    const slug = req.params.slug ?? req.query.slug;
+    if (!slug) return res.status(400).json({ message: "No slug specified" });
 
-    } catch (error) {
-        res.status(500).json({ message: "Error deleting project", error: error.message });
-    } 
-}
-
-export const rerenderMarkdown = async (req,res) => {
-    try {
-        const project = await Content.findOne(req.params.slug); 
-        if(!project) {
-            res.status(404).json({ message: "No content with the specified slug exists"})
-        }
-
-        if(!project.markdown) {
-            res.status(400).json({ message: "The specified Content entry does not have any markdown file associated with it" })
-        }
-
-        const markdownString = project.markdown; 
-
-        if(req.headers["method"] = "obsidian") {
-            const parsed = await wikilinkRender(markdownString);    
-            project.html = parsed;
-        } else {
-            project.html = await renderMarkdown(markdownString);
-        }
-        await project.save()
-        res.status(200).json({message: "Successfully re-rendered markdown"});
-    } catch (err) {
-        res.status(500).json({ message: "Error deleting project", error });
+    const content = await Content.findOne({ slug });
+    if (!content) {
+        return res.status(404).json({ message: "No content with the specified slug exists" });
+    }
+    if (!content.markdown) {
+        return res.status(400).json({ message: "The specified Content entry does not have any markdown file associated with it" });
     }
 
-}
+    content.html = await render(content.markdown, req.headers["method"]);
+    await content.save();
+    res.status(200).json({ message: "Successfully re-rendered markdown" });
+};

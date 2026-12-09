@@ -1,9 +1,8 @@
 import jwt from 'jsonwebtoken';
-import { randomBytes } from 'crypto';
-import crypto from 'crypto'
+import crypto from 'crypto';
 
 export const generateToken = (payload) => (
-    jwt.sign(payload, process.env.JWT_SECRET, {expiresIn: '1h'})
+    jwt.sign(payload, process.env.JWT_SECRET, { expiresIn: '1h' })
 );
 
 export const verifyToken = (token) => (
@@ -11,10 +10,10 @@ export const verifyToken = (token) => (
 );
 
 export const generateReadKey = () => (
-    randomBytes(32).toString('hex')
+    crypto.randomBytes(32).toString('hex')
 );
 
-export const hashToken = async (token) => (
+export const hashToken = (token) => (
     crypto
         .createHmac("sha256", process.env.JWT_SECRET)
         .update(token)

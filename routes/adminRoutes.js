@@ -20,7 +20,7 @@ const router = express.Router();
 
 /**
  * @swagger
- * api/auth/token/:
+ * /api/auth/token:
  *   get:
  *     summary: Generate a long-lived read token.
  *     tags:
@@ -42,7 +42,7 @@ router.get('/token', authenticateAdminToken, verifyAdminAccess, generateReadToke
 
 /**
  * @swagger
- * api/auth/token/:
+ * /api/auth/token:
  *   delete:
  *     summary: Invalidate a read token.
  *     tags:
@@ -53,16 +53,26 @@ router.get('/token', authenticateAdminToken, verifyAdminAccess, generateReadToke
  *         required: true
  *         schema:
  *           type: string
- *         description: JWT token 
- *       - in: body
- *         name: readToken
- *         required: true
- *         schema:
- *           type: string
- *         description: The read token
+ *         description: JWT token
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required:
+ *               - readToken
+ *             properties:
+ *               readToken:
+ *                 type: string
+ *                 description: The read token to invalidate.
  *     responses:
  *       200:
  *         description: Successfully invalidated token
+ *       400:
+ *         description: No read token given.
+ *       404:
+ *         description: Read token not found.
  *       500:
  *         description: Error invalidating token
  */
@@ -78,19 +88,25 @@ router.delete('/token', authenticateAdminToken, verifyAdminAccess, invalidateRea
  *       - Content
  *       - Authentication required
  *     parameters:
- *       - in: path
+ *       - in: header
+ *         name: authorization
+ *         required: true
+ *         schema:
+ *           type: string
+ *         description: JWT token
+ *       - in: query
  *         name: slug
  *         required: false
  *         schema:
  *           type: string
  *         description: The content slug
- *       - in: path
+ *       - in: query
  *         name: type
  *         required: false
  *         schema:
  *           type: string
  *         description: The content type
- *       - in: path
+ *       - in: query
  *         name: tags
  *         required: false
  *         schema:
@@ -103,7 +119,7 @@ router.delete('/token', authenticateAdminToken, verifyAdminAccess, invalidateRea
  *       404:
  *         description: No content specified by the query is found.
  */
-router.get('/content', getAllContent);
+router.get('/content', authenticateAdminToken, getAllContent);
 
 /**
  * @swagger
@@ -162,7 +178,7 @@ router.get('/content', getAllContent);
  *                     type: string
  *               image:
  *                 type: string
- *                 format: binary
+ *                 description: Image URL. File uploads are not supported.
  *               markdown:
  *                 type: string
  *                 format: binary
@@ -235,7 +251,7 @@ router.post(
  *                     type: string
  *               image:
  *                 type: string
- *                 format: binary
+ *                 description: Image URL. File uploads are not supported.
  *               markdown:
  *                 type: string
  *                 format: binary
@@ -265,7 +281,7 @@ router.put(
  *       - Content
  *       - Authentication required
  *     parameters:
- *       - in: path
+ *       - in: query
  *         name: slug
  *         required: true
  *         schema:
@@ -289,18 +305,19 @@ router.delete('/content', authenticateAdminToken, verifyManageAccess, deleteCont
 
 /**
  * @swagger
- * /api/auth/content/rerender:
+ * /api/auth/content/rerender/{slug}:
  *   post:
- *     summary: Re-render a markdown of an content entry.
+ *     summary: Re-render a markdown of an content entry. The slug may also be
+ *       given as a query parameter on /api/auth/content/rerender?slug=...
  *     tags:
  *       - Content
  *       - Authentication required
  *     parameters:
- *       - in: header 
- *         name: method 
- *         required: false 
- *         schema: 
- *           type: string 
+ *       - in: header
+ *         name: method
+ *         required: false
+ *         schema:
+ *           type: string
  *         description: Rendering method. Leave empty for default. set to
  *           'obsidian' to parse wikilinks
  *       - in: path
@@ -325,6 +342,6 @@ router.delete('/content', authenticateAdminToken, verifyManageAccess, deleteCont
  *       500:
  *         description: Error rerendering content
  */
-router.post('/content/rerender', authenticateAdminToken, verifyEditAccess, rerenderMarkdown); 
+router.post('/content/rerender{/:slug}', authenticateAdminToken, verifyEditAccess, rerenderMarkdown);
 
 export default router;

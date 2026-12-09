@@ -1,6 +1,6 @@
 import express from 'express';
 import { register, login } from '../controllers/authController.js';
-import { verifyAdminAccess } from '../middlewares/authMiddleware.js'
+import { authenticateAdminToken, verifyAdminAccess } from '../middlewares/authMiddleware.js'
 
 const router = express.Router();
 
@@ -8,9 +8,17 @@ const router = express.Router();
  * @swagger
  * /api/auth/register:
  *   post:
- *     summary: Register a user to the database
+ *     summary: Register a user to the database. Requires admin access.
  *     tags:
  *       - Authentication
+ *       - Authentication required
+ *     parameters:
+ *       - in: header
+ *         name: authorization
+ *         required: true
+ *         schema:
+ *           type: string
+ *         description: JWT token of an admin user.
  *     requestBody:
  *       required: true
  *       content:
@@ -25,13 +33,22 @@ const router = express.Router();
  *                 type: string
  *               password:
  *                 type: string
+ *               role:
+ *                 type: array
+ *                 items:
+ *                   type: string
+ *                   enum: [admin, manage, edit]
  *     responses:
- *       200:
+ *       201:
  *         description: User created.
  *       400:
- *         description: A user of that name already exist.
+ *         description: Missing fields, invalid role, or a user of that name already exists.
+ *       401:
+ *         description: Missing or invalid token.
+ *       403:
+ *         description: User has no admin access.
  */
-router.post("/register", verifyAdminAccess, register);
+router.post("/register", authenticateAdminToken, verifyAdminAccess, register);
 
 /**
  * @swagger

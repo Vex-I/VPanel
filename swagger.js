@@ -11,7 +11,7 @@ const options = {
     },
     servers: [
       {
-        url: "http://localhost:8000", // update to deployed url later.
+        url: "/", // relative: works on localhost and on the deployed host.
       },
     ],
   },

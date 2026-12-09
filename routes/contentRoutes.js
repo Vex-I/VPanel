@@ -1,11 +1,5 @@
 import express from 'express';
-import {
-    createContent,
-    getContent,
-    updateContent,
-    deleteContent,
-    incrementRead,
-} from '../controllers/contentController.js';
+import { getContent, incrementRead } from '../controllers/contentController.js';
 const router = express.Router();
 
 /**
@@ -16,19 +10,19 @@ const router = express.Router();
  *     tags:
  *       - Content
  *     parameters:
- *       - in: path
+ *       - in: query
  *         name: slug
  *         required: false
  *         schema:
  *           type: string
  *         description: The content slug
- *       - in: path
+ *       - in: query
  *         name: type
  *         required: false
  *         schema:
  *           type: string
  *         description: The content type
- *       - in: path
+ *       - in: query
  *         name: tags
  *         required: false
  *         schema:

@@ -6,6 +6,7 @@ import {
     deleteUser,
 } from '../controllers/userControllers.js';
 import Parse from '../middlewares/Parse.js';
+import upload from '../middlewares/upload.js';
 import { 
     verifyAdminAccess,
 } from '../middlewares/authMiddleware.js';
@@ -52,9 +53,7 @@ router.get('/profile', getProfile);
  *         description: the JWT token.
  *     responses:
  *       200:
- *         description: Successfully retreived the user list.
- *       404:
- *         description: No users are registered.
+ *         description: Successfully retreived the user list (passwords are never included).
  *       500:
  *         description: Error retrieving user list. 
  */
@@ -69,7 +68,7 @@ router.get('/', verifyAdminAccess, getUsers);
  *       - User
  *       - Authentication required
  *     parameters:
- *       - in: path 
+ *       - in: query 
  *         name: username
  *         required: true 
  *         schema: 
@@ -105,7 +104,7 @@ router.get('/', verifyAdminAccess, getUsers);
  *       500:
  *         description: Error editting the user.
  */
-router.put('/', verifyAdminAccess, Parse, editUser);
+router.put('/', verifyAdminAccess, upload.none(), Parse, editUser);
 
 /**
  * @swagger
@@ -116,7 +115,7 @@ router.put('/', verifyAdminAccess, Parse, editUser);
  *       - User
  *       - Authentication required
  *     parameters:
- *       - in: path 
+ *       - in: query 
  *         name: username
  *         required: true 
  *         schema: 

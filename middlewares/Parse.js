@@ -43,21 +43,26 @@ const Parse = async (req, res, next) => {
         }
     }
 
+    // String role => array of strings
     if(req.body.role !== undefined) {
         let role = req.body.role;
-        if(tags != null && typeof tags === "string") {
+        if (typeof role === "string") {
             try {
-                req.body.role = JSON.parse(role);
-            } catch (err) {
-                res.status(400).json({
-                    message: "Invalid role array. Refer to the API doc",
-                    role: req.body.role,
-                    example: ["admin","edit","manage"]
-                })
+                role = JSON.parse(role);
+            } catch {
+                role = undefined;
             }
-        } else {
-            req.body.role = [];
+        } else if (role == null) {
+            role = [];
         }
+        if (!Array.isArray(role) || !role.every((r) => typeof r === "string")) {
+            return res.status(400).json({
+                message: "Invalid role array. Refer to the API doc",
+                role: req.body.role,
+                example: ["admin","edit","manage"]
+            });
+        }
+        req.body.role = role;
     }
 
     // HasAPage flag 
